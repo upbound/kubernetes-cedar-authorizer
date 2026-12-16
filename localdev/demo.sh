@@ -35,7 +35,8 @@ run() {
 # Clean up from a previous run
 "${KUBECTL[@]}" delete secret basic-secret --ignore-not-found >/dev/null 2>&1
 
-# 1. A SelfSubjectAccessReview: only checks that the API server answers
+# 1. A SelfSubjectAccessReview: only checks that the API server answers ("allowed:" is in every answer,
+#    so this passes with a dead webhook too; commands 3 and 5 catch that)
 run "1. SelfSubjectAccessReview for alice creating a secret" ok "allowed:" \
   "${KUBECTL[@]}" create --as alice -o yaml -f - <<EOF
 apiVersion: authorization.k8s.io/v1

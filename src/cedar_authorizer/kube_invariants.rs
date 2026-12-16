@@ -76,7 +76,9 @@ pub fn residual_policy_set_to_conditions_chain(
             // Map Cedar effect to Kubernetes condition effect
             let effect = match policy.effect() {
                 ast::Effect::Permit => SubjectAccessReviewConditionEffect::Allow,
-                ast::Effect::Forbid => SubjectAccessReviewConditionEffect::DenyRequest,
+                // A forbid that is residual is NoOpinion when it matches, not Deny (like a forbid that matches outright):
+                // the authorizers after this one decide.
+                ast::Effect::Forbid => SubjectAccessReviewConditionEffect::DenyNoOpinion,
             };
 
             SubjectAccessReviewCondition {
@@ -121,7 +123,7 @@ impl AuthorizationConditions {
                         SubjectAccessReviewConditionEffect::Allow
                     }
                     AuthorizationCELConditionEffect::Deny => {
-                        SubjectAccessReviewConditionEffect::DenyRequest
+                        SubjectAccessReviewConditionEffect::DenyNoOpinion
                     }
                 },
                 r#type: "k8s.io/authorization-cel".to_string(),
@@ -187,4 +189,38 @@ impl AuthorizationCELCondition {
 pub enum AuthorizationCELConditionEffect {
     Allow,
     Deny,
+}
+
+#[cfg(test)]
+mod effect_tests {
+    use super::*;
+    use crate::cedar_authorizer::cel::DefaultEntityToCelVariableMapper;
+    use cedar_policy_core::parser::parse_policy;
+
+    #[test]
+    fn a_residual_forbid_is_a_deny_no_opinion_condition() {
+        let condition = |id: &str, text: &str| {
+            let policy: ast::Policy = parse_policy(Some(ast::PolicyID::from_string(id)), text)
+                .unwrap()
+                .into();
+            let mut mapper = DefaultEntityToCelVariableMapper::new([]);
+            AuthorizationCELCondition::new_from_policy(&policy, &mut mapper).unwrap()
+        };
+        let conditions = AuthorizationConditions(vec![
+            condition("permit0", "permit(principal, action, resource);"),
+            condition("forbid0", "forbid(principal, action, resource);"),
+        ]);
+        let effects: Vec<_> = conditions
+            .to_conditions_chain()
+            .into_iter()
+            .map(|c| c.effect)
+            .collect();
+        assert_eq!(
+            effects,
+            [
+                SubjectAccessReviewConditionEffect::Allow,
+                SubjectAccessReviewConditionEffect::DenyNoOpinion
+            ]
+        );
+    }
 }

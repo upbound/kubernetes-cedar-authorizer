@@ -1,0 +1,53 @@
+cases:
+- id: subresource-update-pods-status-by-its-policy
+  title: a policy on core::pods_status allows update on pods/status (the version of the entity is V1PodStatus)
+  sar:
+    user: e2e-status-updater
+    resourceAttributes:
+      verb: update
+      group: ''
+      version: v1
+      resource: pods
+      subresource: status
+      namespace: e2e-ns
+      name: p
+  answer: allow
+- id: subresource-update-pods-status-by-another-user
+  title: the policy on core::pods_status is for one user, so another user gets no opinion on update on pods/status
+  sar:
+    user: e2e-status-other
+    resourceAttributes:
+      verb: update
+      group: ''
+      version: v1
+      resource: pods
+      subresource: status
+      namespace: e2e-ns
+      name: p
+  answer: no_opinion
+- id: subresource-create-pods-status-is-an-untyped-resource
+  title: a create on pods/status has no typed entity for the action (create does not apply to core::pods_status), and is authorized
+  sar:
+    user: e2e-create-user
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: pods
+      subresource: status
+      namespace: e2e-ns
+      name: p
+  answer: allow
+- id: subresource-connect-pods-exec-is-an-untyped-resource
+  title: a connect on pods/exec has versions that are record types, not entity types, and is authorized
+  sar:
+    user: e2e-exec-user
+    resourceAttributes:
+      verb: connect
+      group: ''
+      version: v1
+      resource: pods
+      subresource: exec
+      namespace: e2e-ns
+      name: p
+  answer: allow

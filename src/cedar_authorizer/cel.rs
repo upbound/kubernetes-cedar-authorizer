@@ -150,10 +150,11 @@ pub fn cedar_to_cel<M: EntityToCelVariableMapper>(
                 cedar_to_cel(arg1, entity_uid_mapper)?,
                 cedar_to_cel(arg2, entity_uid_mapper)?
             ))),
+            // (Cedar) "map.hasTag(key)" => (CEL) "(key in map)". `has(map[key])` is not valid CEL: has() takes a field selection.
             cedar_ast::BinaryOp::HasTag => Ok(CELExpression::new_unchecked(format!(
-                r#"has({}[{}])"#,
-                cedar_to_cel(arg1, entity_uid_mapper)?,
-                cedar_to_cel(arg2, entity_uid_mapper)?
+                "({} in {})",
+                cedar_to_cel(arg2, entity_uid_mapper)?,
+                cedar_to_cel(arg1, entity_uid_mapper)?
             ))),
             cedar_ast::BinaryOp::In => Err(CedarToCelError::UnsupportedOperator(*op)),
             cedar_ast::BinaryOp::Less => Ok(CELExpression::new_unchecked(format!(
@@ -420,3 +421,16 @@ pub fn cedar_to_cel<M: EntityToCelVariableMapper>(
         assert_eq!(result, true.into());
     }
 }*/
+
+#[cfg(test)]
+mod has_tag_tests {
+    use super::{cedar_to_cel, DefaultEntityToCelVariableMapper};
+    use cedar_policy_core::ast as cedar_ast;
+
+    #[test]
+    fn has_tag_is_a_membership_test_on_the_map() {
+        let expr: cedar_ast::Expr = r#"resource.labels.hasTag("owner")"#.parse().unwrap();
+        let cel = cedar_to_cel(&expr, &mut DefaultEntityToCelVariableMapper::new([])).unwrap();
+        assert_eq!(cel.as_str(), "('owner' in resource.labels)");
+    }
+}

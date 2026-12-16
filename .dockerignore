@@ -1,2 +1,5 @@
 **/target
 .git
+# the Kubernetes checkout of the e2e workflow and the e2e work directory
+kubernetes-src
+tests/e2e/.work

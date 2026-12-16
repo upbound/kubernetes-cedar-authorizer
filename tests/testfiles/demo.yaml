@@ -1,0 +1,310 @@
+cases:
+- id: demo-secret-basic-auth-create-allowed
+  title: 'README: alice creates a basic-auth secret (conditional policy)'
+  user: e2e-alice
+  request:
+    verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: s-basic
+      type: kubernetes.io/basic-auth
+      stringData:
+        username: u
+        password: p
+  outcome: allowed
+  cleanup:
+  - verb: delete
+    resource: secrets
+    name: s-basic
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy0
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.type)
+          ? (object.type == ''kubernetes.io/basic-auth'') : false) : false) : false)
+          : false) : false) : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy0
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth"))))
+          };
+- id: demo-secret-opaque-create-forbidden
+  title: 'README: alice cannot create a generic secret'
+  user: e2e-alice
+  request:
+    verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: s-opaque
+      type: Opaque
+      stringData:
+        username: u
+        password: p
+  outcome: forbidden
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy0
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.type)
+          ? (object.type == ''kubernetes.io/basic-auth'') : false) : false) : false)
+          : false) : false) : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy0
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth"))))
+          };
+- id: demo-secret-other-user-forbidden
+  title: 'bob cannot create a basic-auth secret: the policy names alice'
+  user: e2e-bob
+  request:
+    verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: s-bob
+      type: kubernetes.io/basic-auth
+      stringData:
+        username: u
+        password: p
+  outcome: forbidden
+  answer: no_opinion
+- id: demo-secret-delete-forbidden
+  title: 'alice cannot delete a secret: no policy'
+  user: e2e-alice
+  setup:
+  - verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: s-del
+      type: kubernetes.io/basic-auth
+      stringData:
+        username: u
+        password: p
+  request:
+    verb: delete
+    resource: secrets
+    name: s-del
+  outcome: forbidden
+  cleanup:
+  - verb: delete
+    resource: secrets
+    name: s-del
+  answer: no_opinion
+- id: demo-secret-list-unconstrained-forbidden
+  title: 'README: alice cannot list secrets without a selector'
+  user: e2e-alice
+  request:
+    verb: list
+    resource: secrets
+  outcome: forbidden
+  answer: no_opinion
+- id: demo-secret-list-field-selector-allowed
+  title: 'README: alice lists secrets with the field selector type=basic-auth'
+  user: e2e-alice
+  request:
+    verb: list
+    resource: secrets
+    field_selector: type=kubernetes.io/basic-auth
+  outcome: allowed
+  answer: allow
+- id: demo-secret-list-other-field-selector-forbidden
+  title: alice cannot list secrets with another type
+  user: e2e-alice
+  request:
+    verb: list
+    resource: secrets
+    field_selector: type=Opaque
+  outcome: forbidden
+  answer: no_opinion
+- id: demo-secret-watch-field-selector-allowed
+  title: alice watches secrets with the field selector type=basic-auth
+  user: e2e-alice
+  request:
+    verb: watch
+    resource: secrets
+    field_selector: type=kubernetes.io/basic-auth
+  outcome: allowed
+  answer: allow
+- id: demo-secret-watch-unconstrained-forbidden
+  title: alice cannot watch secrets without a selector
+  user: e2e-alice
+  request:
+    verb: watch
+    resource: secrets
+  outcome: forbidden
+  answer: no_opinion
+- id: demo-configmap-owner-label-create-allowed
+  title: alice creates a configmap labelled owner=e2e-alice
+  user: e2e-alice
+  request:
+    verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: cm-own
+        labels:
+          owner: e2e-alice
+  outcome: allowed
+  cleanup:
+  - verb: delete
+    resource: configmaps
+    name: cm-own
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy2
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.metadata.labels)
+          ? (''owner'' in object.metadata.labels) : false) ? (object.metadata.labels[''owner'']
+          == ''e2e-alice'') : false) : false) : false) : false) : false) : false)
+          : false)'
+    cedar:
+    - conditions:
+      - id: policy2
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("owner"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("owner")) == "e2e-alice"))))
+          };
+- id: demo-configmap-other-owner-create-forbidden
+  title: alice cannot create a configmap labelled owner=bob
+  user: e2e-alice
+  request:
+    verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: cm-bobs
+        labels:
+          owner: bob
+  outcome: forbidden
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy2
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.metadata.labels)
+          ? (''owner'' in object.metadata.labels) : false) ? (object.metadata.labels[''owner'']
+          == ''e2e-alice'') : false) : false) : false) : false) : false) : false)
+          : false)'
+    cedar:
+    - conditions:
+      - id: policy2
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("owner"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("owner")) == "e2e-alice"))))
+          };
+- id: demo-configmap-no-label-create-forbidden
+  title: alice cannot create a configmap without the owner label
+  user: e2e-alice
+  request:
+    verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: cm-nolabel
+  outcome: forbidden
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy2
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.metadata.labels)
+          ? (''owner'' in object.metadata.labels) : false) ? (object.metadata.labels[''owner'']
+          == ''e2e-alice'') : false) : false) : false) : false) : false) : false)
+          : false)'
+    cedar:
+    - conditions:
+      - id: policy2
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("owner"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("owner")) == "e2e-alice"))))
+          };
+- id: demo-configmap-list-label-selector-allowed
+  title: alice lists configmaps with the label selector owner=e2e-alice
+  user: e2e-alice
+  request:
+    verb: list
+    resource: configmaps
+    label_selector: owner=e2e-alice
+  outcome: allowed
+  answer: allow
+- id: demo-configmap-list-unconstrained-forbidden
+  title: alice cannot list configmaps without a selector
+  user: e2e-alice
+  request:
+    verb: list
+    resource: configmaps
+  outcome: forbidden
+  answer: no_opinion
+- id: demo-configmap-list-other-label-selector-forbidden
+  title: alice cannot list configmaps with the label selector owner=bob
+  user: e2e-alice
+  request:
+    verb: list
+    resource: configmaps
+    label_selector: owner=bob
+  outcome: forbidden
+  answer: no_opinion

@@ -1,0 +1,628 @@
+cases:
+- id: superadmin-can-do-anything-on-any-verb
+  title: superadmin can do anything on any verb
+  sar:
+    user: superadmin
+    resourceAttributes:
+      verb: '*'
+      group: '*'
+      version: '*'
+      resource: '*'
+      namespace: ''
+      name: ''
+  answer: allow
+- id: admin-can-t-do-anything-on-any-verb-as-they-are-forbidden-to
+  title: admin can't do anything on any verb, as they are forbidden to get in the
+    supersecret namespace
+  sar:
+    user: admin
+    resourceAttributes:
+      verb: '*'
+      group: '*'
+      version: '*'
+      resource: '*'
+      namespace: ''
+      name: ''
+  answer: no_opinion
+- id: admin-can-t-do-anything-on-the-get-verb-as-they-are-forbidde
+  title: admin can't do anything on the get verb, as they are forbidden to get in
+    the supersecret namespace
+  sar:
+    user: admin
+    resourceAttributes:
+      verb: get
+      group: '*'
+      version: '*'
+      resource: '*'
+      namespace: ''
+      name: ''
+  answer: no_opinion
+- id: admin-get-pods-in-supersecret-is-no-opinion-as-a-forbid-matches
+  title: a forbid that matches outright is NoOpinion (a later authorizer decides),
+    and the reason says so
+  sar:
+    user: admin
+    resourceAttributes:
+      verb: get
+      version: v1
+      resource: pods
+      namespace: supersecret
+  answer:
+    kind: no_opinion
+    reason_contains: a forbid policy matched
+- id: serviceaccount-can-create-pods-in-its-own-namespace-if-the-n
+  title: serviceaccount can create pods in its own namespace, if the namespace has
+    the label
+  sar:
+    user: system:serviceaccount:foo:bar
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: pods
+      namespace: foo
+      name: ''
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy4
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(resource.namespaceMetadata.labels)
+          ? (''serviceaccounts-allowed'' in resource.namespaceMetadata.labels) : false)
+          ? (resource.namespaceMetadata.labels[''serviceaccounts-allowed''] == ''true'')
+          : false) : false) : false) : false) : false) : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy4
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("serviceaccounts-allowed"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("serviceaccounts-allowed")) == "true"))))
+          };
+- id: serviceaccount-cannot-create-pods-status-by-the-pods-policy
+  title: the subresource is part of the request, so a policy on resourceCombined == "pods" does
+    not match a create on pods/status
+  sar:
+    user: system:serviceaccount:foo:bar
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: pods
+      subresource: status
+      namespace: foo
+      name: ''
+  answer: no_opinion
+- id: node-cannot-watch-pods-status-by-a-policy-on-core-pods
+  title: a subresource has its own entity type (core::pods_status), so a policy on core::pods
+    does not match a watch on pods/status (the same watch on pods is allowed)
+  sar:
+    user: system:node:node-1
+    resourceAttributes:
+      verb: watch
+      group: ''
+      version: v1
+      resource: pods
+      subresource: status
+      namespace: ''
+      name: ''
+      fieldSelector:
+        requirements:
+        - key: spec.nodeName
+          operator: In
+          values:
+          - node-1
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: no_opinion
+- id: serviceaccount-cannot-create-pods-in-another-namespace
+  title: serviceaccount cannot create pods in another namespace
+  sar:
+    user: system:serviceaccount:foo:bar
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: pods
+      namespace: notmatchingfoo
+      name: ''
+  answer: no_opinion
+- id: serviceaccount-cannot-create-pods-in-the-supersecret-namespa
+  title: serviceaccount cannot create pods in the supersecret namespace
+  sar:
+    user: system:serviceaccount:supersecret:bar
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: pods
+      namespace: supersecret
+      name: ''
+  answer: no_opinion
+- id: anonymous-user-can-get-openapi-v2
+  title: anonymous user can get openapi v2
+  sar:
+    user: system:anonymous
+    nonResourceAttributes:
+      verb: get
+      path: /openapi/v2
+  answer: allow
+- id: anonymous-user-can-get-openapi-v3
+  title: anonymous user can get openapi v3
+  sar:
+    user: system:anonymous
+    nonResourceAttributes:
+      verb: get
+      path: /openapi/v3/apps.json
+  answer: allow
+- id: anonymous-user-cannot-get-other-paths
+  title: anonymous user cannot get other paths
+  sar:
+    user: system:anonymous
+    nonResourceAttributes:
+      verb: get
+      path: /metrics
+  answer: no_opinion
+- id: anonymous-user-cannot-get-any-path
+  title: anonymous user cannot get any path
+  sar:
+    user: system:anonymous
+    nonResourceAttributes:
+      verb: get
+      path: '*'
+  answer: no_opinion
+- id: a-node-can-only-get-its-own-node-object
+  title: a node can only get its own node object
+  sar:
+    user: system:node:node-1
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: '*'
+      resource: nodes
+      namespace: ''
+      name: node-1
+  answer: allow
+- id: a-node-cannot-get-other-nodes
+  title: a node cannot get other nodes
+  sar:
+    user: system:node:node-1
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: '*'
+      resource: nodes
+      namespace: ''
+      name: node-2
+  answer: no_opinion
+- id: node-1-can-watch-its-own-pods-cluster-wide-except-in-the-sup
+  title: node-1 can watch its own pods cluster-wide, except in the supersecret namespace
+  sar:
+    user: system:node:node-1
+    resourceAttributes:
+      verb: watch
+      group: ''
+      version: v1
+      resource: pods
+      namespace: ''
+      name: ''
+      fieldSelector:
+        requirements:
+        - key: spec.nodeName
+          operator: In
+          values:
+          - node-1
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: allow
+- id: node-1-cannot-watch-all-pods-cluster-wide
+  title: node-1 cannot watch all pods cluster-wide
+  sar:
+    user: system:node:node-1
+    resourceAttributes:
+      verb: watch
+      group: ''
+      version: v1
+      resource: pods
+      namespace: ''
+      name: ''
+  answer: no_opinion
+- id: node-1-cannot-watch-pods-cluster-wide-when-spec-nodename-is
+  title: node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1
+    or node-2
+  sar:
+    user: system:node:node-1
+    resourceAttributes:
+      verb: watch
+      group: ''
+      version: v1
+      resource: pods
+      namespace: ''
+      name: ''
+      fieldSelector:
+        requirements:
+        - key: spec.nodeName
+          operator: In
+          values:
+          - node-1
+          - node-2
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: no_opinion
+- id: lucas-can-get-pods-in-the-notinstorage-namespace
+  title: lucas can get pods in the notinstorage namespace
+  sar:
+    user: lucas
+    groups:
+    - lucas
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: '*'
+      resource: pods
+      namespace: notinstorage
+      name: ''
+  answer: allow
+- id: lucas-should-not-be-able-to-get-pods-in-all-namespaces-no-op
+  title: lucas should not be able to get pods in all namespaces (no opinion expected,
+    NOT conditional)
+  sar:
+    user: lucas
+    groups:
+    - lucas
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: '*'
+      resource: '*'
+      namespace: ''
+      name: ''
+  answer: no_opinion
+- id: user-should-not-be-able-to-get-resource-foo-across-all-api-g
+  title: user should not be able to get resource foo across all API groups when resource.apiGroup='*'
+  sar:
+    user: explicitwildcardshouldfail
+    resourceAttributes:
+      verb: get
+      group: '*'
+      version: '*'
+      resource: foo
+      namespace: foo
+      name: ''
+  answer: no_opinion
+- id: user-should-be-able-to-get-resource-foo-across-all-api-group
+  title: user should be able to get resource foo across all API groups when resource.apiGroup
+    is omitted
+  sar:
+    user: omittedconditionok
+    resourceAttributes:
+      verb: get
+      group: '*'
+      version: '*'
+      resource: foo
+      namespace: foo
+      name: ''
+  answer: allow
+- id: singleitemwatch-can-watch-pod-bar-in-the-foo-namespace
+  title: singleitemwatch can watch pod bar in the foo namespace
+  sar:
+    user: singleitemwatch
+    resourceAttributes:
+      verb: watch
+      group: ''
+      version: '*'
+      resource: pods
+      namespace: ''
+      name: ''
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: In
+          values:
+          - foo
+        - key: metadata.name
+          operator: In
+          values:
+          - bar
+  answer: allow
+- id: singleitemwatch-cannot-get-pod-bar-in-the-foo-namespace-as-t
+  title: singleitemwatch cannot get pod bar in the foo namespace, as the authorization
+    was only for the watch verb
+  sar:
+    user: singleitemwatch
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: '*'
+      resource: pods
+      namespace: ''
+      name: ''
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: In
+          values:
+          - foo
+        - key: metadata.name
+          operator: In
+          values:
+          - bar
+  answer: no_opinion
+- id: contour-can-list-secrets-cluster-wide-except-the-supersecret
+  title: contour can list secrets cluster-wide (except the supersecret namespace),
+    if the secret has the correct labels
+  sar:
+    user: system:serviceaccount:foo:contour
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: secrets
+      namespace: ''
+      name: ''
+      labelSelector:
+        requirements:
+        - key: allowed-ingress
+          operator: In
+          values:
+          - contour
+          - '*'
+        - key: clearancelevel
+          operator: NotIn
+          values:
+          - supersecret
+          - confidential
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: allow
+- id: contour-cannot-list-istio-s-secrets-cluster-wide-if-the-secr
+  title: contour cannot list istio's secrets cluster-wide, if the secret has the correct
+    labels
+  sar:
+    user: system:serviceaccount:foo:contour
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: secrets
+      namespace: ''
+      name: ''
+      labelSelector:
+        requirements:
+        - key: allowed-ingress
+          operator: In
+          values:
+          - contour
+          - '*'
+          - istio
+        - key: clearancelevel
+          operator: NotIn
+          values:
+          - supersecret
+          - confidential
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: no_opinion
+- id: contour-cannot-list-secrets-cluster-wide-if-confidential-sec
+  title: contour cannot list secrets cluster-wide, if confidential secrets could match
+    the label selector
+  sar:
+    user: system:serviceaccount:foo:contour
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: secrets
+      namespace: ''
+      name: ''
+      labelSelector:
+        requirements:
+        - key: allowed-ingress
+          operator: In
+          values:
+          - contour
+          - '*'
+        - key: clearancelevel
+          operator: NotIn
+          values:
+          - supersecret
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: no_opinion
+- id: contour-cannot-list-secrets-cluster-wide-if-confidential-or
+  title: contour cannot list secrets cluster-wide, if confidential or supersecret
+    secrets could match the label selector (whole clearancelevel label selector omitted)
+  sar:
+    user: system:serviceaccount:foo:contour
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: secrets
+      namespace: ''
+      name: ''
+      labelSelector:
+        requirements:
+        - key: allowed-ingress
+          operator: In
+          values:
+          - contour
+          - '*'
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: no_opinion
+- id: oidc-foo-can-watch-public-secrets-cluster-wide-except-in-the
+  title: oidc:foo can watch public secrets cluster-wide, except in the supersecret
+    namespace
+  sar:
+    user: oidc:foo
+    resourceAttributes:
+      verb: watch
+      group: ''
+      version: v1
+      resource: secrets
+      namespace: ''
+      name: ''
+      labelSelector:
+        requirements:
+        - key: public-access
+          operator: Exists
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: allow
+- id: oidc-front-proxy-group-members-can-impersonate-users-with-th
+  title: 'oidc-front-proxy group members can impersonate users with the oidc: prefix'
+  sar:
+    user: anything
+    groups:
+    - oidc-front-proxy
+    resourceAttributes:
+      verb: impersonate
+      group: authentication.k8s.io
+      version: '*'
+      resource: users
+      namespace: ''
+      name: oidc:user-1
+  answer: allow
+- id: oidc-front-proxy-group-members-cannot-impersonate-users-with
+  title: 'oidc-front-proxy group members cannot impersonate users without the oidc:
+    prefix'
+  sar:
+    user: anything
+    groups:
+    - oidc-front-proxy
+    resourceAttributes:
+      verb: impersonate
+      group: authentication.k8s.io
+      version: '*'
+      resource: users
+      namespace: ''
+      name: user-1
+  answer: no_opinion
+- id: oidc-front-proxy-group-members-cannot-impersonate-groups-wit
+  title: 'oidc-front-proxy group members cannot impersonate groups with the oidc:
+    prefix, as it is not known whether the user also has the oidc: prefix'
+  sar:
+    user: anything
+    groups:
+    - oidc-front-proxy
+    resourceAttributes:
+      verb: impersonate
+      group: authentication.k8s.io
+      version: '*'
+      resource: groups
+      namespace: ''
+      name: oidc:group-1
+  answer: no_opinion
+- id: oidc-front-proxy-group-members-can-constrained-impersonate-u
+  title: 'oidc-front-proxy group members can constrained impersonate users with the
+    oidc: prefix'
+  sar:
+    user: anything
+    groups:
+    - oidc-front-proxy
+    resourceAttributes:
+      verb: constrainedimpersonate
+      group: authentication.k8s.io
+      version: '*'
+      resource: users
+      namespace: ''
+      name: oidc:user-1
+  answer: allow
+- id: oidc-front-proxy-group-members-cannot-constrained-impersonat
+  title: 'oidc-front-proxy group members cannot constrained impersonate users without
+    the oidc: prefix'
+  sar:
+    user: anything
+    groups:
+    - oidc-front-proxy
+    resourceAttributes:
+      verb: constrainedimpersonate
+      group: authentication.k8s.io
+      version: '*'
+      resource: users
+      namespace: ''
+      name: user-1
+  answer: no_opinion
+- id: oidc-front-proxy-group-members-can-constrained-impersonate-g
+  title: 'oidc-front-proxy group members can constrained impersonate groups with the
+    oidc: prefix, when the impersonated user also has the oidc: prefix'
+  sar:
+    user: anything
+    groups:
+    - oidc-front-proxy
+    resourceAttributes:
+      verb: constrainedimpersonate
+      group: authentication.k8s.io
+      version: '*'
+      resource: groups
+      namespace: ''
+      name: oidc:group-1
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy14
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? context.impersonatedPrincipal.username.startsWith(''oidc:'')
+          : false) : false) : false) : false) : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy14
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((context["impersonatedPrincipal"])["username"]) like "oidc:*")))
+          };
+- id: admin-cannot-do-anything-in-the-supersecret-namespace
+  title: admin cannot do anything (verb *) in the supersecret namespace, as a forbid
+    applies to every action there
+  sar:
+    user: admin
+    resourceAttributes:
+      verb: '*'
+      group: '*'
+      version: '*'
+      resource: '*'
+      namespace: supersecret
+      name: ''
+  answer: no_opinion

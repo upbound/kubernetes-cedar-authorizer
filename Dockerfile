@@ -27,6 +27,8 @@ RUN case "${TARGETARCH}" in \
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY src/ src/
+# The integration tests' dev-dependency: cargo needs its manifest to resolve the lock file, even for a release build.
+COPY tests/cases/ tests/cases/
 
 # The cache mounts keep downloaded crates between builds. There is none for target/: cargo does not
 # track the glibc of the builder, so a stale target/ can link against the wrong one.

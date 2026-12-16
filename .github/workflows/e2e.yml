@@ -1,0 +1,57 @@
+name: e2e
+
+# The kind end-to-end tests (tests/e2e/README.md). The node image is built from the conditional_authz_4 branch on
+# every run; there is no cache.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  KIND_VERSION: v0.33.0
+  KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d # kind-linux-amd64
+  KUBERNETES_BRANCH: conditional_authz_4
+  # The commit of that branch the e2e was run against; move it deliberately.
+  KUBERNETES_COMMIT: 38ee806023318d3e19bd8cb255116f663125eb52
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: luxas/kubernetes
+          ref: ${{ env.KUBERNETES_COMMIT }}
+          path: kubernetes-src
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.89"
+      - name: Check and test the harness package (tests/e2e/) and the shared cases package (tests/cases/)
+        # both are packages of their own, so the checks of the root package skip them
+        run: |
+          rustup component add rustfmt
+          cargo fmt --check --manifest-path tests/cases/Cargo.toml
+          cargo test --locked --manifest-path tests/cases/Cargo.toml
+          cargo fmt --check --manifest-path tests/e2e/Cargo.toml
+          cargo test --locked --manifest-path tests/e2e/Cargo.toml
+      - name: Install kind ${{ env.KIND_VERSION }}
+        run: |
+          curl -fsSL -o /tmp/kind "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          echo "${KIND_SHA256}  /tmp/kind" > /tmp/kind.sha256
+          sha256sum -c /tmp/kind.sha256
+          sudo install -m 0755 /tmp/kind /usr/local/bin/kind
+      - run: kind version
+      - name: Build the kind node image from Kubernetes ${{ env.KUBERNETES_BRANCH }} at ${{ env.KUBERNETES_COMMIT }}
+        # kind reads the version from git tags; the branch has none that describe it, so it is given.
+        env:
+          KUBE_GIT_VERSION: v1.35.0-alpha.3.0+conditionalauthz4
+          KUBE_GIT_TREE_STATE: clean
+        run: make node-image K8S_SRC=kubernetes-src
+      - name: Run the end-to-end tests
+        # builds the webhook image, then the harness (the package in tests/e2e/) with cargo
+        run: make e2e

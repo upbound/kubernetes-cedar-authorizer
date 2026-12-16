@@ -1,0 +1,588 @@
+cases:
+- id: cond-create-opaque-allowed
+  title: create allowed when the secret has type Opaque
+  user: e2e-w1
+  groups:
+  - writers
+  request:
+    verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-1
+      type: Opaque
+      stringData:
+        username: u
+        password: p
+  outcome: allowed
+  cleanup:
+  - verb: delete
+    resource: secrets
+    name: cs-1
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy0
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.type)
+          ? (object.type == ''Opaque'') : false) : false) : false) : false) : false)
+          : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy0
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+          };
+- id: cond-create-basic-auth-forbidden
+  title: create forbidden when the secret has another type
+  user: e2e-w2
+  groups:
+  - writers
+  request:
+    verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-2
+      type: kubernetes.io/basic-auth
+      stringData:
+        username: u
+        password: p
+  outcome: forbidden
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy0
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.type)
+          ? (object.type == ''Opaque'') : false) : false) : false) : false) : false)
+          : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy0
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+          };
+- id: cond-create-not-writer-forbidden
+  title: create forbidden for a user outside the writers group
+  user: e2e-nw
+  request:
+    verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-3
+      type: Opaque
+      stringData:
+        username: u
+        password: p
+  outcome: forbidden
+  answer: no_opinion
+- id: cond-update-stored-opaque-allowed
+  title: update allowed when the stored secret has type Opaque
+  user: e2e-w4
+  groups:
+  - writers
+  setup:
+  - verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-4
+      type: Opaque
+      stringData:
+        username: u
+        password: p
+  request:
+    verb: update
+    resource: secrets
+    name: cs-4
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-4
+      type: Opaque
+      stringData:
+        username: u
+        password: p
+  outcome: allowed
+  cleanup:
+  - verb: delete
+    resource: secrets
+    name: cs-4
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy1
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type)
+          ? (oldObject.type == ''Opaque'') : false) : false) : false) : false) : false)
+          : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy1
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+          };
+- id: cond-update-stored-basic-auth-forbidden
+  title: update forbidden when the stored secret has another type
+  user: e2e-w5
+  groups:
+  - writers
+  setup:
+  - verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-5
+      type: kubernetes.io/basic-auth
+      stringData:
+        username: u
+        password: p
+  request:
+    verb: update
+    resource: secrets
+    name: cs-5
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-5
+      type: kubernetes.io/basic-auth
+      stringData:
+        username: u
+        password: p
+  outcome: forbidden
+  cleanup:
+  - verb: delete
+    resource: secrets
+    name: cs-5
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy1
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type)
+          ? (oldObject.type == ''Opaque'') : false) : false) : false) : false) : false)
+          : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy1
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+          };
+- id: cond-delete-stored-opaque-allowed
+  title: delete allowed when the stored secret is not of type basic-auth
+  user: e2e-w6
+  groups:
+  - writers
+  setup:
+  - verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-6
+      type: Opaque
+      stringData:
+        username: u
+        password: p
+  request:
+    verb: delete
+    resource: secrets
+    name: cs-6
+  outcome: allowed
+  cleanup:
+  - verb: delete
+    resource: secrets
+    name: cs-6
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy2
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type)
+          ? !((oldObject.type == ''kubernetes.io/basic-auth'')) : false) : false)
+          : false) : false) : false) : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy2
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && (!((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth")))))
+          };
+- id: cond-delete-stored-basic-auth-forbidden
+  title: delete forbidden when the stored secret is of type basic-auth
+  user: e2e-w7
+  groups:
+  - writers
+  setup:
+  - verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-7
+      type: kubernetes.io/basic-auth
+      stringData:
+        username: u
+        password: p
+  request:
+    verb: delete
+    resource: secrets
+    name: cs-7
+  outcome: forbidden
+  cleanup:
+  - verb: delete
+    resource: secrets
+    name: cs-7
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy2
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type)
+          ? !((oldObject.type == ''kubernetes.io/basic-auth'')) : false) : false)
+          : false) : false) : false) : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy2
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && (!((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth")))))
+          };
+- id: cond-forbid-request-body
+  title: a forbid on the request body (data key danger) denies a create the permit
+    allows
+  user: e2e-w8
+  groups:
+  - writers
+  request:
+    verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: cs-8
+      data:
+        danger: '1'
+  outcome: forbidden
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy3
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
+          ? (''team'' in object.data) : false) ? (object.data[''team''] == ''e2e-w8'')
+          : false) : false) : false) : false) : false) : false) : false)'
+      - id: policy4
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data)
+          ? (''danger'' in object.data) : false) : false) : false) : false) : false)
+          : false) : false)'
+      - id: policy5
+        effect: DenyNoOpinion
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
+          ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
+          : false) : false) : false) : false) : false) : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy3
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w8"))))
+          };
+      - id: policy4
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+          };
+      - id: policy5
+        effect: DenyNoOpinion
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          forbid(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+          };
+- id: cond-create-data-key-allowed
+  title: create allowed when data has the key team equal to the user name
+  user: e2e-w9
+  groups:
+  - writers
+  request:
+    verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: cs-9
+      data:
+        team: e2e-w9
+  outcome: allowed
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy3
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
+          ? (''team'' in object.data) : false) ? (object.data[''team''] == ''e2e-w9'')
+          : false) : false) : false) : false) : false) : false) : false)'
+      - id: policy4
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data)
+          ? (''danger'' in object.data) : false) : false) : false) : false) : false)
+          : false) : false)'
+      - id: policy5
+        effect: DenyNoOpinion
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
+          ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
+          : false) : false) : false) : false) : false) : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy3
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w9"))))
+          };
+      - id: policy4
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+          };
+      - id: policy5
+        effect: DenyNoOpinion
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          forbid(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+          };
+- id: cond-forbid-condition-is-no-opinion-rbac-grant-allows
+  title: a forbid condition that is true makes the webhook abstain, so an RBAC role
+    that grants the create allows it
+  user: e2e-w10
+  groups:
+  - writers
+  setup:
+  - verb: create
+    resource: roles
+    group: rbac.authorization.k8s.io
+    version: v1
+    body:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: Role
+      metadata:
+        name: cond-fc10
+      rules:
+      - apiGroups:
+        - ''
+        resources:
+        - configmaps
+        verbs:
+        - create
+  - verb: create
+    resource: rolebindings
+    group: rbac.authorization.k8s.io
+    version: v1
+    body:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: cond-fc10
+      roleRef:
+        apiGroup: rbac.authorization.k8s.io
+        kind: Role
+        name: cond-fc10
+      subjects:
+      - apiGroup: rbac.authorization.k8s.io
+        kind: User
+        name: e2e-w10
+  request:
+    verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: cs-10
+      data:
+        danger: '1'
+  outcome: allowed
+  on_kind: allow
+  cleanup:
+  - verb: delete
+    resource: configmaps
+    name: cs-10
+  - verb: delete
+    resource: rolebindings
+    group: rbac.authorization.k8s.io
+    version: v1
+    name: cond-fc10
+  - verb: delete
+    resource: roles
+    group: rbac.authorization.k8s.io
+    version: v1
+    name: cond-fc10
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy3
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
+          ? (''team'' in object.data) : false) ? (object.data[''team''] == ''e2e-w10'')
+          : false) : false) : false) : false) : false) : false) : false)'
+      - id: policy4
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data)
+          ? (''danger'' in object.data) : false) : false) : false) : false) : false)
+          : false) : false)'
+      - id: policy5
+        effect: DenyNoOpinion
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
+          ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
+          : false) : false) : false) : false) : false) : false) : false)'
+    cedar:
+    - conditions:
+      - id: policy3
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w10"))))
+          };
+      - id: policy4
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+          };
+      - id: policy5
+        effect: DenyNoOpinion
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          forbid(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+          };

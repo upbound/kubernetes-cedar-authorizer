@@ -36,3 +36,8 @@ tracing = "0.1.41"
 tracing-opentelemetry = "0.31.0"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 uuid = { version = "1.17.0", features = ["v4"] }
+
+[dev-dependencies]
+kca-cases = { path = "tests/cases" }
+rcgen = "0.13"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-manual-roots"] }
